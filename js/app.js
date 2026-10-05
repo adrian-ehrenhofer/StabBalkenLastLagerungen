@@ -1869,7 +1869,7 @@
             const labelY = p.labelY !== undefined ? p.labelY : 'y';
 
             g.appendChild(svgEl('line', { x1: 0, y1: 0, x2: sizeX - 6, y2: 0, stroke: color, 'stroke-width': 1.3 }));
-            g.appendChild(svgEl('polygon', { points: `${sizeX},0 ${sizeX - 6},-3.5 ${sizeX - 6,3.5}`, fill: color }));
+            g.appendChild(svgEl('polygon', { points: `${sizeX},0 ${sizeX - 6},-3.5 ${sizeX - 6},3.5`, fill: color }));
             if (labelX) {
                 const dirKeyX = p.labelPos || 'E';
                 const { lx, ly } = getLabelCoords(p, rot, sizeX + 8, 3, 0, dirKeyX, p.labelHorizontal);
@@ -1905,7 +1905,7 @@
             const labelX = p.labelX !== undefined ? p.labelX : 'x';
 
             g.appendChild(svgEl('line', { x1: 0, y1: 0, x2: sizeX - 6, y2: 0, stroke: color, 'stroke-width': 1.3 }));
-            g.appendChild(svgEl('polygon', { points: `${sizeX},0 ${sizeX - 6},-3.5 ${sizeX - 6,3.5}`, fill: color }));
+            g.appendChild(svgEl('polygon', { points: `${sizeX},0 ${sizeX - 6},-3.5 ${sizeX - 6},3.5`, fill: color }));
             if (labelX) {
                 const dirKey = p.labelPos || 'E';
                 const { lx, ly } = getLabelCoords(p, rot, sizeX + 8, 3, 0, dirKey, p.labelHorizontal);
