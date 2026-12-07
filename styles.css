@@ -659,6 +659,33 @@ input:checked+.toggle-track .toggle-thumb {
     flex-shrink: 0;
 }
 
+.prop-btn-secondary {
+    width: 100%;
+    padding: 6px 8px;
+    margin: 4px 0 8px;
+    border-radius: var(--radius-md);
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text-primary);
+    background: var(--bg-surface-alt);
+    border: 1px solid var(--border);
+    cursor: pointer;
+    transition: all var(--transition-fast);
+}
+
+.prop-btn-secondary:hover {
+    background: var(--bg-hover);
+    border-color: var(--accent);
+    color: var(--accent-text);
+}
+
+.prop-btn-secondary.active {
+    background: var(--accent-light);
+    border-color: var(--accent);
+    color: var(--accent-text);
+    font-weight: 600;
+}
+
 .prop-btn-danger {
     width: 100%;
     padding: 8px;

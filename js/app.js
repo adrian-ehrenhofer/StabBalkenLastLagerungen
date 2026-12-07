@@ -367,7 +367,9 @@
                 lineDashDot: 'Strichpunkt (Dash-Dot)',
                 dirRight: 'Rechts (►)',
                 dirLeft: 'Links (◄)',
-                cutPrefixTooltip: 'Bezeichnung vor dem Schnitt (z.B. "Schnitt", "Querschnitt", "Profil" oder leer lassen)'
+                cutPrefixTooltip: 'Bezeichnung vor dem Schnitt (z.B. "Schnitt", "Querschnitt", "Profil" oder leer lassen)',
+                flipArrows: '⇅ Pfeilrichtung umkehren',
+                flipArrowsTitle: 'Kehrt die Richtung der Lastpfeile um, ohne die Verteilung auf die andere Seite zu spiegeln'
             },
             status: {
                 grid: 'Raster: {size} px',
@@ -615,7 +617,9 @@
                 lineDashDot: 'Dash-Dot',
                 dirRight: 'Right (►)',
                 dirLeft: 'Left (◄)',
-                cutPrefixTooltip: 'Prefix before the section label (e.g. "Section", "Cross-section", "Profile" or leave blank)'
+                cutPrefixTooltip: 'Prefix before the section label (e.g. "Section", "Cross-section", "Profile" or leave blank)',
+                flipArrows: '⇅ Flip arrow direction',
+                flipArrowsTitle: 'Reverses the direction of the load arrows without moving the distribution to the other side'
             },
             status: {
                 grid: 'Grid: {size} px',
@@ -850,7 +854,7 @@
         einspannung: { nameKey: 'tools.einspannung', get name() { return t(this.nameKey); }, defaults: { wallLength: 70, wallWidth: 12, color: '#000000' } },
         gelenk: { nameKey: 'tools.gelenk', get name() { return t(this.nameKey); }, defaults: { radius: 6, label: '', labelHorizontal: false, labelPos: 'NE', color: '#000000' } },
         einzelkraft: { nameKey: 'tools.force', get name() { return t(this.nameKey); }, defaults: { magnitude: 70, label: 'F', labelHorizontal: false, labelPos: 'NW', color: '#000000' } },
-        streckenlast: { nameKey: 'tools.distLoad', get name() { return t(this.nameKey); }, defaults: { length: 200, startMag: 50, endMag: 50, label: 'q₀', arrowSpacing: 25, distType: 'linear', formula: '50 * sin(PI * x / L)', labelHorizontal: false, labelPos: 'N', color: '#000000' } },
+        streckenlast: { nameKey: 'tools.distLoad', get name() { return t(this.nameKey); }, defaults: { length: 200, startMag: 50, endMag: 50, label: 'q₀', arrowSpacing: 25, distType: 'linear', formula: '50 * sin(PI * x / L)', flipArrows: false, labelHorizontal: false, labelPos: 'N', color: '#000000' } },
         moment: { nameKey: 'tools.moment', get name() { return t(this.nameKey); }, defaults: { radius: 25, label: 'M', direction: 'cw', arcAngle: 270, labelHorizontal: false, labelPos: 'N', color: '#000000' } },
         dimension: { nameKey: 'tools.dimension', get name() { return t(this.nameKey); }, defaults: { length: 200, label: 'a', offset: 8, labelHorizontal: false, labelPos: 'N', color: '#000000' } },
         angle: { nameKey: 'tools.angle', get name() { return t(this.nameKey); }, defaults: { radius: 35, startAngle: 0, arcAngle: 90, label: 'α', style: 'arc', arrows: 'both', labelHorizontal: false, labelPos: 'outer', color: '#000000' } },
@@ -1116,7 +1120,7 @@
             const expr = p.formula || '50 * sin(PI * x / L)';
             try {
                 const val = safeMathEval(expr, { x: x, L: L });
-                return isNaN(val) ? 0 : val;
+                return Number.isFinite(val) ? val : 0;
             } catch (e) {
                 return 0;
             }
@@ -1559,6 +1563,7 @@
 
             const sp = arrowSpacing || 25;
             const numArrows = Math.max(2, Math.floor(L / sp) + 1);
+            const flipped = Boolean(p.flipArrows);
             for (let i = 0; i < numArrows; i++) {
                 const t = i / (numArrows - 1);
                 const x = t * L;
@@ -1566,19 +1571,37 @@
                 if (Math.abs(mag) < 2) continue;
 
                 const dir = mag >= 0 ? 1 : -1;
-                g.appendChild(svgEl('line', { x1: x, y1: -mag, x2: x, y2: -dir * hl, stroke: color, 'stroke-width': 1.5 }));
-                g.appendChild(svgEl('polygon', { points: x + ',0 ' + (x - hw) + ',' + (-dir * hl) + ' ' + (x + hw) + ',' + (-dir * hl), fill: color }));
+                const absMag = Math.abs(mag);
+                const effHl = Math.min(hl, absMag);
+                const effHw = hw * (effHl / hl);
+
+                if (flipped) {
+                    const tipY = -mag;
+                    const baseY = -mag + dir * effHl;
+                    if (absMag > effHl) {
+                        g.appendChild(svgEl('line', { x1: x, y1: 0, x2: x, y2: baseY, stroke: color, 'stroke-width': 1.5 }));
+                    }
+                    g.appendChild(svgEl('polygon', { points: x + ',' + tipY + ' ' + (x - effHw) + ',' + baseY + ' ' + (x + effHw) + ',' + baseY, fill: color }));
+                } else {
+                    const baseY = -dir * effHl;
+                    if (absMag > effHl) {
+                        g.appendChild(svgEl('line', { x1: x, y1: -mag, x2: x, y2: baseY, stroke: color, 'stroke-width': 1.5 }));
+                    }
+                    g.appendChild(svgEl('polygon', { points: x + ',0 ' + (x - effHw) + ',' + baseY + ' ' + (x + effHw) + ',' + baseY, fill: color }));
+                }
             }
 
             if (label) {
-                let maxMag = -Infinity;
+                let maxAbsMag = -Infinity;
+                let peakMag = 50;
                 let maxX = L / 2;
                 for (let i = 0; i <= samples; i++) {
                     const x = (i / samples) * L;
-                    const mag = Math.abs(evalStreckenlastMag(x, L, p));
-                    if (mag > maxMag) { maxMag = mag; maxX = x; }
+                    const mag = evalStreckenlastMag(x, L, p);
+                    const absMag = Math.abs(mag);
+                    if (absMag > maxAbsMag) { maxAbsMag = absMag; peakMag = mag; maxX = x; }
                 }
-                if (maxMag === -Infinity || maxMag === 0) maxMag = 50;
+                if (maxAbsMag === -Infinity || maxAbsMag === 0) peakMag = 50;
 
                 const dirKey = p.labelPos || 'N';
                 const alignments = {
@@ -1592,7 +1615,7 @@
                     NW: { anchor: 'end', dy: -4 }
                 };
                 const align = alignments[dirKey] || alignments.N;
-                const { lx, ly } = getLabelCoords(p, rot, maxX, -maxMag, 12, dirKey, p.labelHorizontal);
+                const { lx, ly } = getLabelCoords(p, rot, maxX, -peakMag, 12, dirKey, p.labelHorizontal);
 
                 if (p.labelHorizontal && rot) {
                     const lg = svgEl('g', { transform: 'translate(' + lx + ',' + ly + ') rotate(' + (-rot) + ')' });
@@ -2154,14 +2177,25 @@
                         showProperties(elem);
                     })));
                     if (!elem.props.distType || elem.props.distType === 'linear') {
-                        f.appendChild(makePropRow(t('properties.lblStart'), numInput(elem.props.startMag, function (v) { propsOnChange(elem.id, 'startMag', v); }, { min: 0, step: 5 }), 'px'));
-                        f.appendChild(makePropRow(t('properties.lblEnd'), numInput(elem.props.endMag, function (v) { propsOnChange(elem.id, 'endMag', v); }, { min: 0, step: 5 }), 'px'));
+                        f.appendChild(makePropRow(t('properties.lblStart'), numInput(elem.props.startMag, function (v) { propsOnChange(elem.id, 'startMag', v); }, { step: 5 }), 'px'));
+                        f.appendChild(makePropRow(t('properties.lblEnd'), numInput(elem.props.endMag, function (v) { propsOnChange(elem.id, 'endMag', v); }, { step: 5 }), 'px'));
                     } else if (elem.props.distType === 'sine' || elem.props.distType === 'parabola') {
-                        f.appendChild(makePropRow(t('properties.lblAmplitude'), numInput(elem.props.startMag !== undefined ? elem.props.startMag : 50, function (v) { propsOnChange(elem.id, 'startMag', v); }, { min: 0, step: 5 }), 'px'));
+                        f.appendChild(makePropRow(t('properties.lblAmplitude'), numInput(elem.props.startMag !== undefined ? elem.props.startMag : 50, function (v) { propsOnChange(elem.id, 'startMag', v); }, { step: 5 }), 'px'));
                     } else if (elem.props.distType === 'custom') {
                         f.appendChild(makePropRow(t('properties.lblFormula'), txtInput(elem.props.formula || '50 * sin(PI * x / L)', function (v) { propsOnChange(elem.id, 'formula', v); })));
                     }
                     f.appendChild(makePropRow(t('properties.lblSpacing'), numInput(elem.props.arrowSpacing || 25, function (v) { propsOnChange(elem.id, 'arrowSpacing', v); }, { min: 10, max: 100, step: 5 }), 'px'));
+                    const flipBtn = document.createElement('button');
+                    flipBtn.type = 'button';
+                    flipBtn.className = 'prop-btn-secondary' + (elem.props.flipArrows ? ' active' : '');
+                    flipBtn.setAttribute('aria-pressed', elem.props.flipArrows ? 'true' : 'false');
+                    flipBtn.textContent = t('properties.flipArrows');
+                    flipBtn.title = t('properties.flipArrowsTitle');
+                    flipBtn.addEventListener('click', function () {
+                        propsOnChange(elem.id, 'flipArrows', !elem.props.flipArrows);
+                        showProperties(elem);
+                    });
+                    f.appendChild(flipBtn);
                     f.appendChild(makePropRow(t('properties.lblLabel'), txtInput(elem.props.label || 'q₀', function (v) { propsOnChange(elem.id, 'label', v); }), null, MATH_LABEL_TOOLTIP));
                     f.appendChild(makePropRow(t('properties.lblTextAlign'), selInput(elem.props.labelHorizontal ? 'horizontal' : 'rotate', getAlignOptions(), function (v) { propsOnChange(elem.id, 'labelHorizontal', v === 'horizontal'); })));
                     f.appendChild(makePropRow(t('properties.lblTextPos'), selInput(elem.props.labelPos || 'N', getPosOptions(), function (v) { propsOnChange(elem.id, 'labelPos', v); })));
@@ -3631,6 +3665,7 @@
                 props.push(`spacing=${p.arrowSpacing || 25}`);
                 props.push(`dist="${p.distType || 'linear'}"`);
                 props.push(`formula="${p.formula || ''}"`);
+                if (p.flipArrows) props.push('flip=1');
                 if (p.labelPos) props.push(`lp="${p.labelPos}"`);
                 if (p.labelHorizontal) props.push('lh=1');
             } else if (elem.type === 'moment') {
@@ -3851,12 +3886,15 @@
                 if (parsedProps.lh === '1') props.labelHorizontal = true;
             } else if (type === 'streckenlast') {
                 props.length = parseFloat(parsedProps.L) || 200;
-                props.startMag = parseFloat(parsedProps.start) || 50;
-                props.endMag = parseFloat(parsedProps.end) || 50;
+                const parsedStart = parseFloat(parsedProps.start);
+                const parsedEnd = parseFloat(parsedProps.end);
+                props.startMag = Number.isFinite(parsedStart) ? parsedStart : 50;
+                props.endMag = Number.isFinite(parsedEnd) ? parsedEnd : 50;
                 props.label = parsedProps.label || 'q₀';
                 props.arrowSpacing = parseFloat(parsedProps.spacing) || 25;
                 props.distType = parsedProps.dist || 'linear';
                 props.formula = parsedProps.formula || '';
+                if (parsedProps.flip === '1') props.flipArrows = true;
                 props.labelPos = parsedProps.lp || 'N';
                 if (parsedProps.lh === '1') props.labelHorizontal = true;
             } else if (type === 'moment') {
